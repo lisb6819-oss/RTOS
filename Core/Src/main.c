@@ -23,12 +23,19 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "FreeRTOS.h"
+#include "stm32f103xe.h"
+#include "stm32f1xx_hal_gpio.h"
 #include "task.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-
+typedef struct
+{
+GPIO_TypeDef *LED_GPIOX;
+uint16_t LED_Pin;
+uint32_t Period;
+} LEDBlinkInfoTypeDef;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -44,7 +51,10 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-
+// LED0的闪灯信息,PC3,周期1000ms
+static const LEDBlinkInfoTypeDef led0BlinkInfo = { .LED_GPIOX = GPIOB, .LED_Pin = GPIO_PIN_5, .Period = 1000 };
+// LED1的闪灯信息,PC1,周期200ms
+static const LEDBlinkInfoTypeDef led1BlinkInfo = {.LED_GPIOX = GPIOE, .LED_Pin = GPIO_PIN_5, .Period = 200 };
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -55,23 +65,17 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-void vLED0Task(void *pvParameters)
+void vLEDTask(void *pvParameters)
 {
+  const LEDBlinkInfoTypeDef *pLEDInfo = (const LEDBlinkInfoTypeDef *)pvParameters;
+
   for(;;)
   {
-    HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_5);
-    vTaskDelay(pdMS_TO_TICKS(500));
+    HAL_GPIO_TogglePin(pLEDInfo->LED_GPIOX, pLEDInfo->LED_Pin);
+    vTaskDelay(pdMS_TO_TICKS(pLEDInfo->Period));
   }
 }
 
-void vLED1Task(void *pvParameters)
-{
-  for(;;)
-  {
-    HAL_GPIO_TogglePin(GPIOE, GPIO_PIN_5);
-    vTaskDelay(pdMS_TO_TICKS(200));
-  }
-}
 /* USER CODE END 0 */
 
 /**
@@ -104,8 +108,8 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   /* USER CODE BEGIN 2 */
-  xTaskCreate(vLED0Task, "LED0", 128, NULL, 1, NULL);
-  xTaskCreate(vLED1Task, "LED1", 128, NULL, 1, NULL);
+  xTaskCreate(vLEDTask, "LED0", 128, (void *)&(led0BlinkInfo), 1, NULL);
+  xTaskCreate(vLEDTask, "LED1", 128, (void *)&(led1BlinkInfo), 1, NULL);
 
   vTaskStartScheduler();
   /* USER CODE END 2 */
