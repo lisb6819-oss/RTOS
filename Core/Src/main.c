@@ -23,6 +23,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "FreeRTOS.h"
+#include "button_rtos.h"
 #include "stm32f103xe.h"
 #include "stm32f1xx_hal_gpio.h"
 #include "task.h"
@@ -65,6 +66,37 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+/* Inspect in the debugger: 0 = none, 1 = single, 2 = double, 3 = long. */
+static volatile uint32_t key0_event;
+static volatile uint32_t key1_event;
+
+static void Key0SingleClick(void) { HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin); key0_event = 1U; }
+static void Key0DoubleClick(void) { HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin); key0_event = 2U; }
+static void Key0LongPress(void) { HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin); key0_event = 3U; }
+
+static void Key1SingleClick(void) {  HAL_GPIO_TogglePin(LED1_GPIO_Port, LED1_Pin);key1_event = 1U; }
+static void Key1DoubleClick(void) { HAL_GPIO_TogglePin(LED1_GPIO_Port, LED1_Pin); key1_event = 2U; }
+static void Key1LongPress(void) { HAL_GPIO_TogglePin(LED1_GPIO_Port, LED1_Pin); key1_event = 3U; }
+
+static const ButtonRtos_Config key_configs[] = {
+  {
+    .port = KEY0_GPIO_Port,
+    .pin = KEY0_Pin,
+    .active_level = GPIO_PIN_RESET,
+    .on_single_click = Key0SingleClick,
+    .on_double_click = Key0DoubleClick,
+    .on_long_press = Key0LongPress,
+  },
+  {
+    .port = KEY1_GPIO_Port,
+    .pin = KEY1_Pin,
+    .active_level = GPIO_PIN_RESET,
+    .on_single_click = Key1SingleClick,
+    .on_double_click = Key1DoubleClick,
+    .on_long_press = Key1LongPress,
+  },
+};
+
 void vLEDTask(void *pvParameters)
 {
   const LEDBlinkInfoTypeDef *pLEDInfo = (const LEDBlinkInfoTypeDef *)pvParameters;
@@ -108,8 +140,10 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   /* USER CODE BEGIN 2 */
-  xTaskCreate(vLEDTask, "LED0", 128, (void *)&(led0BlinkInfo), 1, NULL);
-  xTaskCreate(vLEDTask, "LED1", 128, (void *)&(led1BlinkInfo), 1, NULL);
+  if (ButtonRtos_Init(key_configs, sizeof(key_configs) / sizeof(key_configs[0])) != HAL_OK)
+  {
+    Error_Handler();
+  }
 
   vTaskStartScheduler();
   /* USER CODE END 2 */
