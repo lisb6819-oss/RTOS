@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "usart.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -27,6 +28,7 @@
 #include "stm32f103xe.h"
 #include "stm32f1xx_hal_gpio.h"
 #include "task.h"
+#include <string.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -70,13 +72,47 @@ void SystemClock_Config(void);
 static volatile uint32_t key0_event;
 static volatile uint32_t key1_event;
 
-static void Key0SingleClick(void) { HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin); key0_event = 1U; }
-static void Key0DoubleClick(void) { HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin); key0_event = 2U; }
-static void Key0LongPress(void) { HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin); key0_event = 3U; }
+static void SendKeyMessage(const char *message)
+{
+  /* Keep the blocking send short because it runs in the scan task. */
+  (void)HAL_UART_Transmit(&huart1, (const uint8_t *)message, (uint16_t)strlen(message), 5U);
+}
 
-static void Key1SingleClick(void) {  HAL_GPIO_TogglePin(LED1_GPIO_Port, LED1_Pin);key1_event = 1U; }
-static void Key1DoubleClick(void) { HAL_GPIO_TogglePin(LED1_GPIO_Port, LED1_Pin); key1_event = 2U; }
-static void Key1LongPress(void) { HAL_GPIO_TogglePin(LED1_GPIO_Port, LED1_Pin); key1_event = 3U; }
+static void Key0SingleClick(void)
+{
+  key0_event = 1U;
+  SendKeyMessage("KEY0 single\r\n");
+}
+
+static void Key0DoubleClick(void)
+{
+  key0_event = 2U;
+  SendKeyMessage("KEY0 double\r\n");
+}
+
+static void Key0LongPress(void)
+{
+  key0_event = 3U;
+  SendKeyMessage("KEY0 long\r\n");
+}
+
+static void Key1SingleClick(void)
+{
+  key1_event = 1U;
+  SendKeyMessage("KEY1 single\r\n");
+}
+
+static void Key1DoubleClick(void)
+{
+  key1_event = 2U;
+  SendKeyMessage("KEY1 double\r\n");
+}
+
+static void Key1LongPress(void)
+{
+  key1_event = 3U;
+  SendKeyMessage("KEY1 long\r\n");
+}
 
 static const ButtonRtos_Config key_configs[] = {
   {
@@ -139,11 +175,14 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
   if (ButtonRtos_Init(key_configs, sizeof(key_configs) / sizeof(key_configs[0])) != HAL_OK)
   {
     Error_Handler();
   }
+  xTaskCreate(vLEDTask, "LED0", 128, (void *)&(led0BlinkInfo), 1, NULL);
+  xTaskCreate(vLEDTask, "LED1", 128, (void *)&(led1BlinkInfo), 1, NULL);
 
   vTaskStartScheduler();
   /* USER CODE END 2 */
