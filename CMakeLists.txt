@@ -55,10 +55,12 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     RTOS/Src/stream_buffer.c
     RTOS/Src/tasks.c
     RTOS/Src/timers.c
+    Drivers/BSP/BUZZER/buzzer_task.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
+    Drivers/BSP/BUZZER
     Drivers/BSP/KEY
     RTOS/Inc
 )

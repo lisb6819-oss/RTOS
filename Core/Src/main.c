@@ -29,6 +29,7 @@
 #include "stm32f1xx_hal_gpio.h"
 #include "task.h"
 #include <string.h>
+#include "buzzer_task.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -81,36 +82,42 @@ static void SendKeyMessage(const char *message)
 static void Key0SingleClick(void)
 {
   key0_event = 1U;
+  Buzzer_Beep();
   SendKeyMessage("KEY0 single\r\n");
 }
 
 static void Key0DoubleClick(void)
 {
   key0_event = 2U;
+  Buzzer_Beep();
   SendKeyMessage("KEY0 double\r\n");
 }
 
 static void Key0LongPress(void)
 {
   key0_event = 3U;
+  Buzzer_Beep();
   SendKeyMessage("KEY0 long\r\n");
 }
 
 static void Key1SingleClick(void)
 {
   key1_event = 1U;
+  Buzzer_Beep();
   SendKeyMessage("KEY1 single\r\n");
 }
 
 static void Key1DoubleClick(void)
 {
   key1_event = 2U;
+  Buzzer_Beep();
   SendKeyMessage("KEY1 double\r\n");
 }
 
 static void Key1LongPress(void)
 {
   key1_event = 3U;
+  Buzzer_Beep();
   SendKeyMessage("KEY1 long\r\n");
 }
 
@@ -181,6 +188,9 @@ int main(void)
   {
     Error_Handler();
   }
+  Buzzer_Init();
+
+  xTaskCreate(vBuzzerTask, "Buzzer", 32, NULL, 1, NULL);
   xTaskCreate(vLEDTask, "LED0", 128, (void *)&(led0BlinkInfo), 1, NULL);
   xTaskCreate(vLEDTask, "LED1", 128, (void *)&(led1BlinkInfo), 1, NULL);
 

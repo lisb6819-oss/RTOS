@@ -4,7 +4,7 @@
 #include "task.h"
 
 #define BUTTON_TASK_STACK_WORDS 128U
-#define BUTTON_TASK_PRIORITY (tskIDLE_PRIORITY + 1U)
+#define BUTTON_TASK_PRIORITY (tskIDLE_PRIORITY + 3U)
 
 /* CubeMX may define configTICK_RATE_HZ with a TickType_t cast. */
 typedef char ButtonScanRequiresWholeRtosTicks[
