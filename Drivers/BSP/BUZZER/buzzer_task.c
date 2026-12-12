@@ -2,8 +2,8 @@
 #include "FreeRTOS.h"
 #include "semphr.h"
 
-static SemaphoreHandle_t xbuzzerSemaphore;
 
+extern SemaphoreHandle_t xbuzzerSemaphore;
 void Buzzer_Init(void)
 {
   // Create a binary semaphore for buzzer control

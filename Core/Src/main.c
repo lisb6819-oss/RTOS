@@ -30,6 +30,7 @@
 #include "task.h"
 #include <string.h>
 #include "buzzer_task.h"
+#include "semphr.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -59,6 +60,9 @@ uint32_t Period;
 static const LEDBlinkInfoTypeDef led0BlinkInfo = { .LED_GPIOX = GPIOB, .LED_Pin = GPIO_PIN_5, .Period = 1000 };
 // LED1的闪灯信息,PC1,周期200ms
 static const LEDBlinkInfoTypeDef led1BlinkInfo = {.LED_GPIOX = GPIOE, .LED_Pin = GPIO_PIN_5, .Period = 200 };
+
+volatile SemaphoreHandle_t xbuzzerSemaphore;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -82,7 +86,7 @@ static void SendKeyMessage(const char *message)
 static void Key0SingleClick(void)
 {
   key0_event = 1U;
-  Buzzer_Beep();
+  xSemaphoreGive(xbuzzerSemaphore);
   SendKeyMessage("KEY0 single\r\n");
 }
 
@@ -151,6 +155,23 @@ void vLEDTask(void *pvParameters)
   }
 }
 
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+    static uint32_t debounceTime = 0;
+    uint32_t now = HAL_GetTick();
+    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+
+  if (GPIO_Pin == KEY_UP_Pin && (now - debounceTime) > 150)
+  {
+    xSemaphoreGiveFromISR(xbuzzerSemaphore, &xHigherPriorityTaskWoken);
+    HAL_UART_Transmit(&huart1, (const uint8_t *)"KEY_UP pressed\r\n", (uint16_t)strlen("KEY_UP pressed\r\n"), 5U);
+    debounceTime = now;
+  }
+    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+
+}
+
+
 /* USER CODE END 0 */
 
 /**
@@ -189,8 +210,7 @@ int main(void)
     Error_Handler();
   }
   Buzzer_Init();
-
-  xTaskCreate(vBuzzerTask, "Buzzer", 32, NULL, 1, NULL);
+  xTaskCreate(vBuzzerTask, "Buzzer", 128, NULL, 1, NULL);
   xTaskCreate(vLEDTask, "LED0", 128, (void *)&(led0BlinkInfo), 1, NULL);
   xTaskCreate(vLEDTask, "LED1", 128, (void *)&(led1BlinkInfo), 1, NULL);
 
