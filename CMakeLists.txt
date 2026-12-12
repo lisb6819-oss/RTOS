@@ -56,12 +56,15 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     RTOS/Src/tasks.c
     RTOS/Src/timers.c
     Drivers/BSP/BUZZER/buzzer_task.c
+    Drivers/BSP/SPI_LCD/lcd_task.c
+    Drivers/BSP/SPI_LCD/fonts.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Drivers/BSP/BUZZER
     Drivers/BSP/KEY
+    Drivers/BSP/SPI_LCD
     RTOS/Inc
 )
 

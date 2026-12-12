@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "spi.h"
 #include "usart.h"
 #include "gpio.h"
 
@@ -30,6 +31,7 @@
 #include "task.h"
 #include <string.h>
 #include "buzzer_task.h"
+#include "lcd_task.h"
 #include "semphr.h"
 /* USER CODE END Includes */
 
@@ -155,6 +157,16 @@ void vLEDTask(void *pvParameters)
   }
 }
 
+static void LcdStartupTask(void *argument)
+{
+  (void)argument;
+  ST7789_Init();
+  ST7789_Fill_Color(BLUE);
+  ST7789_WriteString(16, 24, "ST7789 / SPI2", Font_11x18, WHITE, BLUE);
+  ST7789_WriteString(16, 52, "240 x 240", Font_11x18, WHITE, BLUE);
+  vTaskDelete(NULL);
+}
+
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
     static uint32_t debounceTime = 0;
@@ -204,6 +216,7 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_USART1_UART_Init();
+  MX_SPI2_Init();
   /* USER CODE BEGIN 2 */
   if (ButtonRtos_Init(key_configs, sizeof(key_configs) / sizeof(key_configs[0])) != HAL_OK)
   {
@@ -214,6 +227,10 @@ int main(void)
   xTaskCreate(vLEDTask, "LED0", 128, (void *)&(led0BlinkInfo), 1, NULL);
   xTaskCreate(vLEDTask, "LED1", 128, (void *)&(led1BlinkInfo), 1, NULL);
 
+  if (xTaskCreate(LcdStartupTask, "LCD", 384, NULL,1, NULL) != pdPASS)
+  {
+    Error_Handler();
+  }
   vTaskStartScheduler();
   /* USER CODE END 2 */
 

@@ -66,6 +66,12 @@ void Error_Handler(void);
 #define KEY_UP_Pin GPIO_PIN_0
 #define KEY_UP_GPIO_Port GPIOA
 #define KEY_UP_EXTI_IRQn EXTI0_IRQn
+#define LCD_DC_Pin GPIO_PIN_12
+#define LCD_DC_GPIO_Port GPIOB
+#define LCD_RST_Pin GPIO_PIN_14
+#define LCD_RST_GPIO_Port GPIOB
+#define LCD_BL_Pin GPIO_PIN_9
+#define LCD_BL_GPIO_Port GPIOD
 #define BUZZER_Pin GPIO_PIN_8
 #define BUZZER_GPIO_Port GPIOC
 #define LED0_Pin GPIO_PIN_5
