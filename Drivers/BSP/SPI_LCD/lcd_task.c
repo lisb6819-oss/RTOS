@@ -1,20 +1,70 @@
 /* Ported from https://github.com/embeddedJedi/st7789v3-stm32
  * Upstream commit: 4bd4b1dd7e5fd3697ad8c1dff1f8a249b4229446
- * Local configuration: STM32F103, SPI2 polling, 240x240, no CS.
+ * Local configuration: STM32F103, SPI2 TX DMA, 240x240, no CS.
  */
 #include "lcd_task.h"
 
-#ifdef USE_DMA
-#include <string.h>
-uint16_t DMA_MIN_SIZE = 16;
-/* If you're using DMA, then u need a "framebuffer" to store datas to be displayed.
- * If your MCU don't have enough RAM, please avoid using DMA(or set 5 to 1).
- * And if your MCU have enough RAM(even larger than full-frame size),
- * Then you can specify the framebuffer size to the full resolution below.
- */
- #define HOR_LEN 	5	//	Also mind the resolution of your screen!
-uint16_t disp_buf[ST7789_WIDTH * HOR_LEN];
-#endif
+#include "FreeRTOS.h"
+#include "semphr.h"
+#include "task.h"
+
+#include <inttypes.h>
+#include <stdio.h>
+
+#define LCD_DMA_MIN_BYTES 16U
+#define LCD_SPI_TIMEOUT_MS 100U
+#define LCD_TEXT_COLUMNS (ST7789_WIDTH / 11U) /* Font_11x18 */
+
+static uint8_t pixel_buffer[ST7789_WIDTH * 5U * 2U];
+static StaticSemaphore_t tx_done_storage;
+static SemaphoreHandle_t tx_done;
+
+static void ST7789_SignalTransferEnd(SPI_HandleTypeDef *hspi)
+{
+	if (hspi == &ST7789_SPI_PORT && tx_done != NULL) {
+		BaseType_t task_woken = pdFALSE;
+		xSemaphoreGiveFromISR(tx_done, &task_woken);
+		portYIELD_FROM_ISR(task_woken);
+	}
+}
+
+void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi)
+{
+	ST7789_SignalTransferEnd(hspi);
+}
+
+void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi)
+{
+	ST7789_SignalTransferEnd(hspi);
+}
+
+static HAL_StatusTypeDef ST7789_Transmit(const uint8_t *data, uint16_t size)
+{
+	if (size < LCD_DMA_MIN_BYTES || xTaskGetSchedulerState() != taskSCHEDULER_RUNNING) {
+		return HAL_SPI_Transmit(&ST7789_SPI_PORT, data, size, LCD_SPI_TIMEOUT_MS);
+	}
+
+	if (tx_done == NULL) {
+		tx_done = xSemaphoreCreateBinaryStatic(&tx_done_storage);
+	}
+	xSemaphoreTake(tx_done, 0);
+
+	HAL_StatusTypeDef status = HAL_SPI_Transmit_DMA(&ST7789_SPI_PORT, data, size);
+	if (status == HAL_OK) {
+		/* HAL signals completion after the final SPI bit leaves the peripheral. */
+		if (xSemaphoreTake(tx_done, pdMS_TO_TICKS(LCD_SPI_TIMEOUT_MS)) != pdTRUE) {
+			status = HAL_TIMEOUT;
+		} else if (HAL_SPI_GetError(&ST7789_SPI_PORT) != HAL_SPI_ERROR_NONE) {
+			status = HAL_ERROR;
+		}
+	}
+
+	if (status == HAL_TIMEOUT || status == HAL_ERROR) {
+		/* Stop DMA before the caller can release or reuse its source buffer. */
+		HAL_SPI_Abort(&ST7789_SPI_PORT);
+	}
+	return status;
+}
 
 /**
  * @brief Write command to ST7789 controller
@@ -25,7 +75,7 @@ static void ST7789_WriteCommand(uint8_t cmd)
 {
 	ST7789_Select();
 	ST7789_DC_Clr();
-	HAL_SPI_Transmit(&ST7789_SPI_PORT, &cmd, sizeof(cmd), HAL_MAX_DELAY);
+	ST7789_Transmit(&cmd, sizeof(cmd));
 	ST7789_UnSelect();
 }
 
@@ -33,34 +83,28 @@ static void ST7789_WriteCommand(uint8_t cmd)
  * @brief Write data to ST7789 controller
  * @param buff -> pointer of data buffer
  * @param buff_size -> size of the data buffer
- * @return none
+ * @return SPI transfer status
  */
-static void ST7789_WriteData(uint8_t *buff, size_t buff_size)
+static HAL_StatusTypeDef ST7789_WriteData(const uint8_t *buff, size_t buff_size)
 {
 	ST7789_Select();
 	ST7789_DC_Set();
 
-	// split data in small chunks because HAL can't send more than 64K at once
-
+	HAL_StatusTypeDef status = HAL_OK;
+	/* HAL takes a 16-bit byte count. Keep full RGB565 pixels in each chunk. */
+	const uint16_t max_chunk = UINT16_MAX - 1U;
 	while (buff_size > 0) {
-		uint16_t chunk_size = buff_size > 65535 ? 65535 : buff_size;
-		#ifdef USE_DMA
-			if (DMA_MIN_SIZE <= buff_size)
-			{
-				HAL_SPI_Transmit_DMA(&ST7789_SPI_PORT, buff, chunk_size);
-				while (ST7789_SPI_PORT.hdmatx->State != HAL_DMA_STATE_READY)
-				{}
-			}
-			else
-				HAL_SPI_Transmit(&ST7789_SPI_PORT, buff, chunk_size, HAL_MAX_DELAY);
-		#else
-			HAL_SPI_Transmit(&ST7789_SPI_PORT, buff, chunk_size, HAL_MAX_DELAY);
-		#endif
+		uint16_t chunk_size = buff_size > max_chunk ? max_chunk : (uint16_t)buff_size;
+		status = ST7789_Transmit(buff, chunk_size);
+		if (status != HAL_OK) {
+			break;
+		}
 		buff += chunk_size;
 		buff_size -= chunk_size;
 	}
 
 	ST7789_UnSelect();
+	return status;
 }
 /**
  * @brief Write data to ST7789 controller, simplify for 8bit data.
@@ -69,10 +113,7 @@ static void ST7789_WriteData(uint8_t *buff, size_t buff_size)
  */
 static void ST7789_WriteSmallData(uint8_t data)
 {
-	ST7789_Select();
-	ST7789_DC_Set();
-	HAL_SPI_Transmit(&ST7789_SPI_PORT, &data, sizeof(data), HAL_MAX_DELAY);
-	ST7789_UnSelect();
+	ST7789_WriteData(&data, sizeof(data));
 }
 
 /**
@@ -137,9 +178,6 @@ static void ST7789_SetAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint1
  */
 void ST7789_Init(void)
 {
-	#ifdef USE_DMA
-		memset(disp_buf, 0, sizeof(disp_buf));
-	#endif
 	HAL_Delay(10);
     ST7789_RST_Clr();
     HAL_Delay(10);
@@ -203,36 +241,7 @@ void ST7789_Init(void)
  */
 void ST7789_Fill_Color(uint16_t color)
 {
-	uint16_t i;
-	ST7789_SetAddressWindow(0, 0, ST7789_WIDTH - 1, ST7789_HEIGHT - 1);
-	ST7789_Select();
-
-	#ifdef USE_DMA
-		for (i = 0; i < ST7789_HEIGHT / HOR_LEN; i++)
-		{
-			memset(disp_buf, color, sizeof(disp_buf));
-			ST7789_WriteData(disp_buf, sizeof(disp_buf));
-		}
-	#else
-#if 0 /* Original per-pixel polling retained. */
-		uint16_t j;
-		for (i = 0; i < ST7789_WIDTH; i++)
-				for (j = 0; j < ST7789_HEIGHT; j++) {
-					uint8_t data[] = {color >> 8, color & 0xFF};
-					ST7789_WriteData(data, sizeof(data));
-				}
-
-#endif
-        uint8_t line[ST7789_WIDTH * 2U]; /* One scanline, no DMA. */
-        for (i = 0; i < ST7789_WIDTH; i++) {
-            line[2U * i] = (uint8_t)(color >> 8);
-            line[2U * i + 1U] = (uint8_t)color;
-        }
-        for (i = 0; i < ST7789_HEIGHT; i++) {
-            ST7789_WriteData(line, sizeof(line));
-        }
-	#endif
-	ST7789_UnSelect();
+	ST7789_Fill(0, 0, ST7789_WIDTH - 1, ST7789_HEIGHT - 1, color);
 }
 
 /**
@@ -262,17 +271,24 @@ void ST7789_DrawPixel(uint16_t x, uint16_t y, uint16_t color)
  */
 void ST7789_Fill(uint16_t xSta, uint16_t ySta, uint16_t xEnd, uint16_t yEnd, uint16_t color)
 {
-	if ((xEnd < 0) || (xEnd >= ST7789_WIDTH) ||
-		 (yEnd < 0) || (yEnd >= ST7789_HEIGHT))	return;
-	ST7789_Select();
-	uint16_t i, j;
+	if (xSta > xEnd || ySta > yEnd || xEnd >= ST7789_WIDTH || yEnd >= ST7789_HEIGHT)
+		return;
+
+	size_t remaining = (size_t)(xEnd - xSta + 1U) * (yEnd - ySta + 1U) * 2U;
+	size_t block_size = remaining < sizeof(pixel_buffer) ? remaining : sizeof(pixel_buffer);
+	for (size_t i = 0; i < block_size; i += 2U) {
+		pixel_buffer[i] = (uint8_t)(color >> 8);
+		pixel_buffer[i + 1U] = (uint8_t)color;
+	}
+
 	ST7789_SetAddressWindow(xSta, ySta, xEnd, yEnd);
-	for (i = ySta; i <= yEnd; i++)
-		for (j = xSta; j <= xEnd; j++) {
-			uint8_t data[] = {color >> 8, color & 0xFF};
-			ST7789_WriteData(data, sizeof(data));
+	while (remaining > 0) {
+		size_t size = remaining < block_size ? remaining : block_size;
+		if (ST7789_WriteData(pixel_buffer, size) != HAL_OK) {
+			return;
 		}
-	ST7789_UnSelect();
+		remaining -= size;
+	}
 }
 
 /**
@@ -430,7 +446,7 @@ void ST7789_DrawImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint
 
 	ST7789_Select();
 	ST7789_SetAddressWindow(x, y, x + w - 1, y + h - 1);
-	ST7789_WriteData((uint8_t *)data, sizeof(uint16_t) * w * h);
+	ST7789_WriteData((const uint8_t *)data, sizeof(uint16_t) * w * h);
 	ST7789_UnSelect();
 }
 
@@ -457,24 +473,26 @@ void ST7789_InvertColors(uint8_t invert)
  */
 void ST7789_WriteChar(uint16_t x, uint16_t y, char ch, FontDef font, uint16_t color, uint16_t bgcolor)
 {
-	uint32_t i, b, j;
-	ST7789_Select();
 	ST7789_SetAddressWindow(x, y, x + font.width - 1, y + font.height - 1);
 
-	for (i = 0; i < font.height; i++) {
-		b = font.data[(ch - 32) * font.height + i];
-		for (j = 0; j < font.width; j++) {
-			if ((b << j) & 0x8000) {
-				uint8_t data[] = {color >> 8, color & 0xFF};
-				ST7789_WriteData(data, sizeof(data));
-			}
-			else {
-				uint8_t data[] = {bgcolor >> 8, bgcolor & 0xFF};
-				ST7789_WriteData(data, sizeof(data));
+	size_t used = 0;
+	for (uint32_t row = 0; row < font.height; row++) {
+		uint32_t bits = font.data[(ch - 32) * font.height + row];
+		for (uint32_t col = 0; col < font.width; col++) {
+			uint16_t pixel = ((bits << col) & 0x8000U) ? color : bgcolor;
+			pixel_buffer[used++] = (uint8_t)(pixel >> 8);
+			pixel_buffer[used++] = (uint8_t)pixel;
+			if (used == sizeof(pixel_buffer)) {
+				if (ST7789_WriteData(pixel_buffer, used) != HAL_OK) {
+					return;
+				}
+				used = 0;
 			}
 		}
 	}
-	ST7789_UnSelect();
+	if (used > 0) {
+		ST7789_WriteData(pixel_buffer, used);
+	}
 }
 
 /** 
@@ -510,6 +528,40 @@ void ST7789_WriteString(uint16_t x, uint16_t y, const char *str, FontDef font, u
 	ST7789_UnSelect();
 }
 
+void show_string(uint16_t row, uint16_t col, const char *data)
+{
+	FontDef font = Font_11x18;
+	if (data == NULL || row == 0 || row > ST7789_HEIGHT / font.height ||
+		col == 0 || col > ST7789_WIDTH / font.width) {
+		return;
+	}
+
+	uint16_t x = (col - 1U) * font.width;
+	uint16_t y = (row - 1U) * font.height;
+	while (x + font.width <= ST7789_WIDTH && *data && *data != '\n' && *data != '\r') {
+		unsigned char ch = (unsigned char)*data++;
+		ST7789_WriteChar(x, y, (ch >= ' ' && ch <= '~') ? (char)ch : '?', font, RED, WHITE);
+		x += font.width;
+	}
+}
+
+void show_num(uint16_t row, uint16_t col, int32_t num, uint16_t len)
+{
+	char text[LCD_TEXT_COLUMNS + 1U];
+	int width = len > LCD_TEXT_COLUMNS ? LCD_TEXT_COLUMNS : len;
+	if (snprintf(text, sizeof(text), "%0*" PRId32, width, num) >= 0) {
+		show_string(row, col, text);
+	}
+}
+
+void show_float(uint16_t row, uint16_t col, float value)
+{
+	char text[LCD_TEXT_COLUMNS + 1U];
+	if (snprintf(text, sizeof(text), "%.2f", (double)value) >= 0) {
+		show_string(row, col, text);
+	}
+}
+
 /** 
  * @brief Draw a filled Rectangle with single color
  * @param  x&y -> coordinates of the starting point
@@ -519,30 +571,13 @@ void ST7789_WriteString(uint16_t x, uint16_t y, const char *str, FontDef font, u
  */
 void ST7789_DrawFilledRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color)
 {
-	ST7789_Select();
-	uint8_t i;
-
-	/* Check input parameters */
-	if (x >= ST7789_WIDTH ||
-		y >= ST7789_HEIGHT) {
-		/* Return error */
+	if (x >= ST7789_WIDTH || y >= ST7789_HEIGHT) {
 		return;
 	}
 
-	/* Check width and height */
-	if ((x + w) >= ST7789_WIDTH) {
-		w = ST7789_WIDTH - x;
-	}
-	if ((y + h) >= ST7789_HEIGHT) {
-		h = ST7789_HEIGHT - y;
-	}
-
-	/* Draw lines */
-	for (i = 0; i <= h; i++) {
-		/* Draw lines */
-		ST7789_DrawLine(x, y + i, x + w, y + i, color);
-	}
-	ST7789_UnSelect();
+	uint16_t x_end = x + w >= ST7789_WIDTH ? ST7789_WIDTH - 1U : x + w;
+	uint16_t y_end = y + h >= ST7789_HEIGHT ? ST7789_HEIGHT - 1U : y + h;
+	ST7789_Fill(x, y, x_end, y_end, color);
 }
 
 /** 

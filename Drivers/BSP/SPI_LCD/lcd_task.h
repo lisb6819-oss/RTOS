@@ -1,6 +1,6 @@
 /* Ported from https://github.com/embeddedJedi/st7789v3-stm32
  * Upstream commit: 4bd4b1dd7e5fd3697ad8c1dff1f8a249b4229446
- * Local configuration: STM32F103, SPI2 polling, 240x240, no CS.
+ * Local configuration: STM32F103, SPI2 TX DMA, 240x240, no CS.
  */
 #ifndef __ST7789_H
 #define __ST7789_H
@@ -11,9 +11,6 @@
 
 /* choose a Hardware SPI port to use. */
 #define ST7789_SPI_PORT hspi2
-
-/* choose whether use DMA or not */
-//#define USE_DMA  /* Polling only; DMA branches retained. */
 
 /* If u need CS control, comment below*/
 #define CFG_NO_CS
@@ -232,6 +229,7 @@
 
 #define ABS(x) ((x) > 0 ? (x) : -(x))
 
+/* Call the display functions from one task, or serialize whole drawing calls. */
 /* Basic functions. */
 void ST7789_Init(void);
 void ST7789_SetRotation(uint8_t m);
@@ -244,12 +242,20 @@ void ST7789_DrawPixel_4px(uint16_t x, uint16_t y, uint16_t color);
 void ST7789_DrawLine(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2, uint16_t color);
 void ST7789_DrawRectangle(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2, uint16_t color);
 void ST7789_DrawCircle(uint16_t x0, uint16_t y0, uint8_t r, uint16_t color);
+/* Image data is already in SPI byte order (high byte first per RGB565 pixel). */
 void ST7789_DrawImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *data);
 void ST7789_InvertColors(uint8_t invert);
 
 /* Text functions. */
 void ST7789_WriteChar(uint16_t x, uint16_t y, char ch, FontDef font, uint16_t color, uint16_t bgcolor);
 void ST7789_WriteString(uint16_t x, uint16_t y, const char *str, FontDef font, uint16_t color, uint16_t bgcolor);
+
+/* One-based row and column in Font_11x18 cells, clipped to the current row. */
+void show_string(uint16_t row, uint16_t col, const char *data);
+/* len is the minimum field width, zero-padded and including any minus sign. */
+void show_num(uint16_t row, uint16_t col, int32_t num, uint16_t len);
+/* Two digits after the decimal point. */
+void show_float(uint16_t row, uint16_t col, float value);
 
 /* Extented Graphical functions. */
 void ST7789_DrawFilledRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color);

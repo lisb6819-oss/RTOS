@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "dma.h"
 #include "spi.h"
 #include "usart.h"
 #include "gpio.h"
@@ -161,9 +162,10 @@ static void LcdStartupTask(void *argument)
 {
   (void)argument;
   ST7789_Init();
-  ST7789_Fill_Color(BLUE);
-  ST7789_WriteString(16, 24, "ST7789 / SPI2", Font_11x18, WHITE, BLUE);
-  ST7789_WriteString(16, 52, "240 x 240", Font_11x18, WHITE, BLUE);
+  ST7789_Fill_Color(WHITE);
+  show_string(1, 1, "ST7789 LCD Test");
+  show_num(2, 1, 123456789, 10);
+  show_float(3, 1, 3.14159f);
   vTaskDelete(NULL);
 }
 
@@ -215,6 +217,7 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_USART1_UART_Init();
   MX_SPI2_Init();
   /* USER CODE BEGIN 2 */

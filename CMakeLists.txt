@@ -34,6 +34,11 @@ enable_language(C ASM)
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME})
 
+# Enable %f in newlib-nano for the LCD's show_float().
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR STARM_TOOLCHAIN_CONFIG STREQUAL "STARM_HYBRID")
+    target_link_options(${CMAKE_PROJECT_NAME} PRIVATE "LINKER:-u,_printf_float")
+endif()
+
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
 
