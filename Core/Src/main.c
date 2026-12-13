@@ -65,7 +65,7 @@ static const LEDBlinkInfoTypeDef led0BlinkInfo = { .LED_GPIOX = GPIOB, .LED_Pin 
 static const LEDBlinkInfoTypeDef led1BlinkInfo = {.LED_GPIOX = GPIOE, .LED_Pin = GPIO_PIN_5, .Period = 200 };
 
 volatile SemaphoreHandle_t xbuzzerSemaphore;
-
+SemaphoreHandle_t xsemaphercar;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -91,6 +91,26 @@ static void Key0SingleClick(void)
   key0_event = 1U;
   xSemaphoreGive(xbuzzerSemaphore);
   SendKeyMessage("KEY0 single\r\n");
+  static uint8_t state = 0;
+  if (state == 0)
+  {
+    if (xSemaphoreTake(xsemaphercar, 0) == pdTRUE)
+    {
+      show_string(1,1,"carA in   ");
+      state = 1;
+    }
+    else
+    {
+      show_string(1,1,"carA no in");
+      state = 0;
+    }
+  }
+  else
+  {
+    show_string(1,1,"carA out   ");
+    xSemaphoreGive(xsemaphercar);
+    state = 0;
+  }
 }
 
 static void Key0DoubleClick(void)
@@ -105,6 +125,26 @@ static void Key0LongPress(void)
   key0_event = 3U;
   Buzzer_Beep();
   SendKeyMessage("KEY0 long\r\n");
+  static uint8_t state = 0;
+  if (state == 0)
+  {
+    if (xSemaphoreTake(xsemaphercar, 0) == pdTRUE)
+    {
+      show_string(2,1,"carB in   ");
+      state = 1;
+    }
+    else
+    {
+      show_string(2,1,"carB no in");
+      state = 0;
+    }
+  }
+  else
+  {
+    show_string(2,1,"carB out   ");
+    xSemaphoreGive(xsemaphercar);
+    state = 0;
+  }
 }
 
 static void Key1SingleClick(void)
@@ -112,6 +152,26 @@ static void Key1SingleClick(void)
   key1_event = 1U;
   Buzzer_Beep();
   SendKeyMessage("KEY1 single\r\n");
+  static uint8_t state = 0;
+  if (state == 0)
+  {
+    if (xSemaphoreTake(xsemaphercar, 0) == pdTRUE)
+    {
+      show_string(3,1,"carC in   ");
+      state = 1;
+    }
+    else
+    {
+      show_string(3,1,"carC no in");
+      state = 0;
+    }
+  }
+  else
+  {
+    show_string(3,1,"carC out   ");
+    xSemaphoreGive(xsemaphercar);
+    state = 0;
+  }
 }
 
 static void Key1DoubleClick(void)
@@ -126,6 +186,26 @@ static void Key1LongPress(void)
   key1_event = 3U;
   Buzzer_Beep();
   SendKeyMessage("KEY1 long\r\n");
+  static uint8_t state = 0;
+  if (state == 0)
+  {
+    if (xSemaphoreTake(xsemaphercar, 0) == pdTRUE)
+    {
+      show_string(4,1,"carD in   ");
+      state = 1;
+    }
+    else
+    {
+      show_string(4,1,"carD no in");
+      state = 0;
+    }
+  }
+  else
+  {
+    show_string(4,1,"carD out   ");
+    xSemaphoreGive(xsemaphercar);
+    state = 0;
+  }
 }
 
 static const ButtonRtos_Config key_configs[] = {
@@ -158,16 +238,6 @@ void vLEDTask(void *pvParameters)
   }
 }
 
-static void LcdStartupTask(void *argument)
-{
-  (void)argument;
-  ST7789_Init();
-  ST7789_Fill_Color(WHITE);
-  show_string(1, 1, "ST7789 LCD Test");
-  show_num(2, 1, 123456789, 10);
-  show_float(3, 1, 3.14159f);
-  vTaskDelete(NULL);
-}
 
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
@@ -221,6 +291,9 @@ int main(void)
   MX_USART1_UART_Init();
   MX_SPI2_Init();
   /* USER CODE BEGIN 2 */
+  ST7789_Init();
+  ST7789_Fill_Color(WHITE);
+
   if (ButtonRtos_Init(key_configs, sizeof(key_configs) / sizeof(key_configs[0])) != HAL_OK)
   {
     Error_Handler();
@@ -230,10 +303,9 @@ int main(void)
   xTaskCreate(vLEDTask, "LED0", 128, (void *)&(led0BlinkInfo), 1, NULL);
   xTaskCreate(vLEDTask, "LED1", 128, (void *)&(led1BlinkInfo), 1, NULL);
 
-  if (xTaskCreate(LcdStartupTask, "LCD", 384, NULL,1, NULL) != pdPASS)
-  {
-    Error_Handler();
-  }
+
+  xsemaphercar = xSemaphoreCreateCounting(3, 3);
+
   vTaskStartScheduler();
   /* USER CODE END 2 */
 
