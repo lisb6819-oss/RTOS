@@ -34,6 +34,7 @@
 #include "buzzer_task.h"
 #include "lcd_task.h"
 #include "semphr.h"
+#include "queue.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -64,8 +65,9 @@ static const LEDBlinkInfoTypeDef led0BlinkInfo = { .LED_GPIOX = GPIOB, .LED_Pin 
 // LED1的闪灯信息,PC1,周期200ms
 static const LEDBlinkInfoTypeDef led1BlinkInfo = {.LED_GPIOX = GPIOE, .LED_Pin = GPIO_PIN_5, .Period = 200 };
 
-volatile SemaphoreHandle_t xbuzzerSemaphore;
-SemaphoreHandle_t xsemaphercar;
+SemaphoreHandle_t xbuzzerSemaphore;
+QueueHandle_t xMonkeyQueue;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -89,123 +91,49 @@ static void SendKeyMessage(const char *message)
 static void Key0SingleClick(void)
 {
   key0_event = 1U;
-  xSemaphoreGive(xbuzzerSemaphore);
-  SendKeyMessage("KEY0 single\r\n");
-  static uint8_t state = 0;
-  if (state == 0)
-  {
-    if (xSemaphoreTake(xsemaphercar, 0) == pdTRUE)
-    {
-      show_string(1,1,"carA in   ");
-      state = 1;
-    }
-    else
-    {
-      show_string(1,1,"carA no in");
-      state = 0;
-    }
-  }
-  else
-  {
-    show_string(1,1,"carA out   ");
-    xSemaphoreGive(xsemaphercar);
-    state = 0;
-  }
+  xSemaphoreGive(xbuzzerSemaphore);  
+  // SendKeyMessage("KEY0 single\r\n");
+  xQueueSend(xMonkeyQueue, &key0_event, 0);
 }
 
 static void Key0DoubleClick(void)
 {
   key0_event = 2U;
-  Buzzer_Beep();
-  SendKeyMessage("KEY0 double\r\n");
+  xSemaphoreGive(xbuzzerSemaphore); 
+  // SendKeyMessage("KEY0 double\r\n");
+  xQueueSend(xMonkeyQueue, &key0_event, 0);
 }
 
 static void Key0LongPress(void)
 {
   key0_event = 3U;
-  Buzzer_Beep();
-  SendKeyMessage("KEY0 long\r\n");
-  static uint8_t state = 0;
-  if (state == 0)
-  {
-    if (xSemaphoreTake(xsemaphercar, 0) == pdTRUE)
-    {
-      show_string(2,1,"carB in   ");
-      state = 1;
-    }
-    else
-    {
-      show_string(2,1,"carB no in");
-      state = 0;
-    }
-  }
-  else
-  {
-    show_string(2,1,"carB out   ");
-    xSemaphoreGive(xsemaphercar);
-    state = 0;
-  }
+  xSemaphoreGive(xbuzzerSemaphore);
+  // SendKeyMessage("KEY0 long\r\n");
+  xQueueSend(xMonkeyQueue, &key0_event, 0);
 }
 
 static void Key1SingleClick(void)
 {
-  key1_event = 1U;
-  Buzzer_Beep();
-  SendKeyMessage("KEY1 single\r\n");
-  static uint8_t state = 0;
-  if (state == 0)
-  {
-    if (xSemaphoreTake(xsemaphercar, 0) == pdTRUE)
-    {
-      show_string(3,1,"carC in   ");
-      state = 1;
-    }
-    else
-    {
-      show_string(3,1,"carC no in");
-      state = 0;
-    }
-  }
-  else
-  {
-    show_string(3,1,"carC out   ");
-    xSemaphoreGive(xsemaphercar);
-    state = 0;
-  }
+  key1_event = 4U;
+  xSemaphoreGive(xbuzzerSemaphore);
+  // SendKeyMessage("KEY1 single\r\n");
+  xQueueSend(xMonkeyQueue, &key1_event, 0);
 }
 
 static void Key1DoubleClick(void)
 {
-  key1_event = 2U;
-  Buzzer_Beep();
-  SendKeyMessage("KEY1 double\r\n");
+  key1_event = 5U;
+  xSemaphoreGive(xbuzzerSemaphore);
+  // SendKeyMessage("KEY1 double\r\n");
+  xQueueSend(xMonkeyQueue, &key1_event, 0);
 }
 
 static void Key1LongPress(void)
 {
-  key1_event = 3U;
-  Buzzer_Beep();
-  SendKeyMessage("KEY1 long\r\n");
-  static uint8_t state = 0;
-  if (state == 0)
-  {
-    if (xSemaphoreTake(xsemaphercar, 0) == pdTRUE)
-    {
-      show_string(4,1,"carD in   ");
-      state = 1;
-    }
-    else
-    {
-      show_string(4,1,"carD no in");
-      state = 0;
-    }
-  }
-  else
-  {
-    show_string(4,1,"carD out   ");
-    xSemaphoreGive(xsemaphercar);
-    state = 0;
-  }
+  key1_event = 6U;
+  xSemaphoreGive(xbuzzerSemaphore);
+  // SendKeyMessage("KEY1 long\r\n");
+  xQueueSend(xMonkeyQueue, &key1_event, 0);
 }
 
 static const ButtonRtos_Config key_configs[] = {
@@ -235,6 +163,46 @@ void vLEDTask(void *pvParameters)
   {
     HAL_GPIO_TogglePin(pLEDInfo->LED_GPIOX, pLEDInfo->LED_Pin);
     vTaskDelay(pdMS_TO_TICKS(pLEDInfo->Period));
+  }
+}
+
+void vMonkeyTask(void *pvParameters)
+{
+  uint32_t num;
+  for(;;)
+  {
+    if (xQueueReceive(xMonkeyQueue, &num, portMAX_DELAY) == pdPASS)
+    {
+      switch (num)
+      {
+        case 1:
+          SendKeyMessage("KEY0 single");
+          break;
+        case 2:
+          SendKeyMessage("KEY0 double");
+          break;
+        case 3:
+          SendKeyMessage("KEY0 long");
+          break;
+        case 4:
+          SendKeyMessage("KEY1 single");
+          break;
+        case 5:
+          SendKeyMessage("KEY1 double");
+          break;
+        case 6:
+          SendKeyMessage("KEY1 long");
+          break;
+        default:
+          break;
+      }
+      for(int i = 0;i<10;i++)
+      {
+          SendKeyMessage(".");
+          vTaskDelay(pdMS_TO_TICKS(100));
+      }
+      SendKeyMessage("\r\n");
+    }
   }
 }
 
@@ -292,19 +260,17 @@ int main(void)
   MX_SPI2_Init();
   /* USER CODE BEGIN 2 */
   ST7789_Init();
+  Buzzer_Init();
+  ButtonRtos_Init(key_configs, sizeof(key_configs) / sizeof(key_configs[0]));
+  xMonkeyQueue = xQueueCreate(10, sizeof(uint32_t));
+
   ST7789_Fill_Color(WHITE);
 
-  if (ButtonRtos_Init(key_configs, sizeof(key_configs) / sizeof(key_configs[0])) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  Buzzer_Init();
   xTaskCreate(vBuzzerTask, "Buzzer", 128, NULL, 1, NULL);
   xTaskCreate(vLEDTask, "LED0", 128, (void *)&(led0BlinkInfo), 1, NULL);
   xTaskCreate(vLEDTask, "LED1", 128, (void *)&(led1BlinkInfo), 1, NULL);
+  xTaskCreate(vMonkeyTask, "Monkey", 256, NULL, 1, NULL);
 
-
-  xsemaphercar = xSemaphoreCreateCounting(3, 3);
 
   vTaskStartScheduler();
   /* USER CODE END 2 */

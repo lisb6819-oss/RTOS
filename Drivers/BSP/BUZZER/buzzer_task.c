@@ -14,12 +14,6 @@ void Buzzer_Init(void)
   }
 }
 
-
-void Buzzer_Beep(void)
-{
-    // Give the semaphore to trigger the buzzer task
-    xSemaphoreGive(xbuzzerSemaphore);
-}
 void vBuzzerTask(void *pvParameters)
 {
     for (;;)
