@@ -49,8 +49,22 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
-    Drivers/BSP/KEY/button_rtos.c
-    Drivers/BSP/KEY/multi_button.c
+    APP/Src/app_main.c
+    APP/Src/app_key.c
+    APP/Src/app_display.c
+    Tasks/Src/task_init.c
+    Tasks/Src/key_task.c
+    Tasks/Src/led_task.c
+    Tasks/Src/buzzer_task.c
+    Tasks/Src/uart_task.c
+    Tasks/Src/display_task.c
+    BSP/KEY/bsp_key.c
+    BSP/LED/bsp_led.c
+    BSP/BUZZER/bsp_buzzer.c
+    BSP/UART/bsp_uart.c
+    BSP/SPI_LCD/st7789.c
+    BSP/SPI_LCD/fonts.c
+    Middlewares/MultiButton/multi_button.c
     RTOS/Src/croutine.c
     RTOS/Src/event_groups.c
     RTOS/Src/heap_4.c
@@ -60,16 +74,18 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     RTOS/Src/stream_buffer.c
     RTOS/Src/tasks.c
     RTOS/Src/timers.c
-    Drivers/BSP/BUZZER/buzzer_task.c
-    Drivers/BSP/SPI_LCD/lcd_task.c
-    Drivers/BSP/SPI_LCD/fonts.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
-    Drivers/BSP/BUZZER
-    Drivers/BSP/KEY
-    Drivers/BSP/SPI_LCD
+    APP/Inc
+    Tasks/Inc
+    Middlewares/MultiButton
+    BSP/LED
+    BSP/UART
+    BSP/BUZZER
+    BSP/KEY
+    BSP/SPI_LCD
     RTOS/Inc
 )
 

@@ -26,26 +26,14 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "FreeRTOS.h"
-#include "button_rtos.h"
-#include "stm32f103xe.h"
-#include "stm32f1xx_hal_gpio.h"
 #include "task.h"
-#include <string.h>
-#include "buzzer_task.h"
-#include "lcd_task.h"
-#include "semphr.h"
-#include "queue.h"
-#include <stdio.h>
+#include "app_main.h"
+#include "task_init.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-typedef struct
-{
-GPIO_TypeDef *LED_GPIOX;
-uint16_t LED_Pin;
-uint32_t Period;
-} LEDBlinkInfoTypeDef;
+
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -61,14 +49,7 @@ uint32_t Period;
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-// LED0的闪灯信息,PC3,周期1000ms
-static const LEDBlinkInfoTypeDef led0BlinkInfo = { .LED_GPIOX = GPIOB, .LED_Pin = GPIO_PIN_5, .Period = 1000 };
-// LED1的闪灯信息,PC1,周期200ms
-static const LEDBlinkInfoTypeDef led1BlinkInfo = {.LED_GPIOX = GPIOE, .LED_Pin = GPIO_PIN_5, .Period = 200 };
 
-SemaphoreHandle_t xbuzzerSemaphore;
-QueueHandle_t xQueueUART1Gatekeeper;
-static TaskHandle_t xKeyUpTask;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -79,133 +60,6 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-/* Inspect in the debugger: 0 = none, 1 = single, 2 = double, 3 = long. */
-static volatile uint32_t key0_event;
-static volatile uint32_t key1_event;
-
-static void SendMessage(const char *message)
-{
-  char *pMemory = pvPortMalloc(strlen(message) + 1);
-  if (pMemory == NULL)
-  {
-      return;
-  }
-  strcpy(pMemory, message);
-  xQueueSend(xQueueUART1Gatekeeper, &pMemory, portMAX_DELAY);
-}
-
-static void Key0SingleClick(void)
-{
-  key0_event = 1U;
-  xSemaphoreGive(xbuzzerSemaphore);  
-  SendMessage("KEY0 single\r\n");
-}
-
-static void Key0DoubleClick(void)
-{
-  key0_event = 2U;
-  xSemaphoreGive(xbuzzerSemaphore); 
-  SendMessage("KEY0 double\r\n");
-}
-
-static void Key0LongPress(void)
-{
-  key0_event = 3U;
-  xSemaphoreGive(xbuzzerSemaphore);
-  SendMessage("KEY0 long\r\n");
-}
-
-static void Key1SingleClick(void)
-{
-  key1_event = 4U;
-  xSemaphoreGive(xbuzzerSemaphore);
-  SendMessage("KEY1 single\r\n");
-}
-
-static void Key1DoubleClick(void)
-{
-  key1_event = 5U;
-  xSemaphoreGive(xbuzzerSemaphore);
-  SendMessage("KEY1 double\r\n");
-}
-
-static void Key1LongPress(void)
-{
-  key1_event = 6U;
-  xSemaphoreGive(xbuzzerSemaphore);
-  SendMessage("KEY1 long\r\n");
-}
-
-static const ButtonRtos_Config key_configs[] = {
-  {
-    .port = KEY0_GPIO_Port,
-    .pin = KEY0_Pin,
-    .active_level = GPIO_PIN_RESET,
-    .on_single_click = Key0SingleClick,
-    .on_double_click = Key0DoubleClick,
-    .on_long_press = Key0LongPress,
-  },
-  {
-    .port = KEY1_GPIO_Port,
-    .pin = KEY1_Pin,
-    .active_level = GPIO_PIN_RESET,
-    .on_single_click = Key1SingleClick,
-    .on_double_click = Key1DoubleClick,
-    .on_long_press = Key1LongPress,
-  },
-};
-
-void vLEDTask(void *pvParameters)
-{
-  const LEDBlinkInfoTypeDef *pLEDInfo = (const LEDBlinkInfoTypeDef *)pvParameters;
-
-  for(;;)
-  {
-    HAL_GPIO_TogglePin(pLEDInfo->LED_GPIOX, pLEDInfo->LED_Pin);
-    vTaskDelay(pdMS_TO_TICKS(pLEDInfo->Period));
-  }
-}
-
-void vUART1GatekeeperTask(void *pvParameters)
-{
-  char *pMemory;
-
-  for(;;)
-  {
-    if (xQueueReceive(xQueueUART1Gatekeeper, &pMemory, portMAX_DELAY) == pdPASS)
-    {
-      HAL_UART_Transmit(&huart1, (const uint8_t *)pMemory, (uint16_t)strlen(pMemory), HAL_MAX_DELAY);
-      vPortFree(pMemory);
-    }
-  }
-}
-
-
-
-static void vKeyUpTask(void *pvParameters)
-{
-  for (;;)
-  {
-    ulTaskNotifyTake(pdFALSE, portMAX_DELAY);
-    SendMessage("KEY_UP pressed\r\n");
-  }
-}
-
-void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
-{
-  static uint32_t debounceTime = 0;
-  uint32_t now = HAL_GetTick();
-  BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-
-  if (GPIO_Pin == KEY_UP_Pin && (now - debounceTime) > 150U)
-  {
-    debounceTime = now;
-    xSemaphoreGiveFromISR(xbuzzerSemaphore, &xHigherPriorityTaskWoken);
-    vTaskNotifyGiveFromISR(xKeyUpTask, &xHigherPriorityTaskWoken);
-    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
-  }
-}
-
 
 /* USER CODE END 0 */
 
@@ -242,23 +96,13 @@ int main(void)
   MX_USART1_UART_Init();
   MX_SPI2_Init();
   /* USER CODE BEGIN 2 */
-  ST7789_Init();
-  Buzzer_Init();
-  ButtonRtos_Init(key_configs, sizeof(key_configs) / sizeof(key_configs[0]));
-
-  xQueueUART1Gatekeeper = xQueueCreate(8,sizeof(char *));
-  ST7789_Fill_Color(WHITE);
-
-  xTaskCreate(vBuzzerTask, "Buzzer", 128, NULL, 1, NULL);
-  xTaskCreate(vLEDTask, "LED0", 128, (void *)&(led0BlinkInfo), 1, NULL);
-  xTaskCreate(vLEDTask, "LED1", 128, (void *)&(led1BlinkInfo), 1, NULL);
-  xTaskCreate(vUART1GatekeeperTask, "UART1Gatekeeper", 256, NULL, 2, NULL);
-  if (xTaskCreate(vKeyUpTask, "KeyUp", 128, NULL, 1, &xKeyUpTask) != pdPASS)
+  App_Init();
+  if (!Tasks_Init())
   {
     Error_Handler();
   }
-
   vTaskStartScheduler();
+  Error_Handler();
   /* USER CODE END 2 */
 
   /* Infinite loop */

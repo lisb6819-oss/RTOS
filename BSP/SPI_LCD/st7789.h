@@ -231,6 +231,11 @@
 
 /* Call the display functions from one task, or serialize whole drawing calls. */
 /* Basic functions. */
+#include <stdbool.h>
+
+/* 可选同步接口。signal 在中断内调用，wait(0) 清除残留完成信号。
+ * 未注册时使用轮询，裸机可直接调用初始化和绘图函数。 */
+void ST7789_SetTransferHooks(void (*signal)(void), bool (*wait)(uint32_t));
 void ST7789_Init(void);
 void ST7789_SetRotation(uint8_t m);
 void ST7789_Fill_Color(uint16_t color);

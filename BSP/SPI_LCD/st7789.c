@@ -2,11 +2,7 @@
  * Upstream commit: 4bd4b1dd7e5fd3697ad8c1dff1f8a249b4229446
  * Local configuration: STM32F103, SPI2 TX DMA, 240x240, no CS.
  */
-#include "lcd_task.h"
-
-#include "FreeRTOS.h"
-#include "semphr.h"
-#include "task.h"
+#include "st7789.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -16,54 +12,60 @@
 #define LCD_TEXT_COLUMNS (ST7789_WIDTH / 11U) /* Font_11x18 */
 
 static uint8_t pixel_buffer[ST7789_WIDTH * 5U * 2U];
-static StaticSemaphore_t tx_done_storage;
-static SemaphoreHandle_t tx_done;
+static void (*volatile signal_end)(void);
+static bool (*wait_end)(uint32_t);
+static volatile uint32_t transfer_errors;
+
+void ST7789_SetTransferHooks(void (*signal)(void), bool (*wait)(uint32_t))
+{
+    signal_end = signal;
+    wait_end = wait;
+}
 
 static void ST7789_SignalTransferEnd(SPI_HandleTypeDef *hspi)
 {
-	if (hspi == &ST7789_SPI_PORT && tx_done != NULL) {
-		BaseType_t task_woken = pdFALSE;
-		xSemaphoreGiveFromISR(tx_done, &task_woken);
-		portYIELD_FROM_ISR(task_woken);
-	}
+    if (hspi == &ST7789_SPI_PORT && signal_end != NULL) {
+        signal_end();
+    }
 }
 
 void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi)
 {
-	ST7789_SignalTransferEnd(hspi);
+    ST7789_SignalTransferEnd(hspi);
 }
 
 void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi)
 {
-	ST7789_SignalTransferEnd(hspi);
+    ST7789_SignalTransferEnd(hspi);
 }
 
 static HAL_StatusTypeDef ST7789_Transmit(const uint8_t *data, uint16_t size)
 {
-	if (size < LCD_DMA_MIN_BYTES || xTaskGetSchedulerState() != taskSCHEDULER_RUNNING) {
-		return HAL_SPI_Transmit(&ST7789_SPI_PORT, data, size, LCD_SPI_TIMEOUT_MS);
-	}
-
-	if (tx_done == NULL) {
-		tx_done = xSemaphoreCreateBinaryStatic(&tx_done_storage);
-	}
-	xSemaphoreTake(tx_done, 0);
-
-	HAL_StatusTypeDef status = HAL_SPI_Transmit_DMA(&ST7789_SPI_PORT, data, size);
-	if (status == HAL_OK) {
-		/* HAL signals completion after the final SPI bit leaves the peripheral. */
-		if (xSemaphoreTake(tx_done, pdMS_TO_TICKS(LCD_SPI_TIMEOUT_MS)) != pdTRUE) {
-			status = HAL_TIMEOUT;
-		} else if (HAL_SPI_GetError(&ST7789_SPI_PORT) != HAL_SPI_ERROR_NONE) {
-			status = HAL_ERROR;
-		}
-	}
-
-	if (status == HAL_TIMEOUT || status == HAL_ERROR) {
-		/* Stop DMA before the caller can release or reuse its source buffer. */
-		HAL_SPI_Abort(&ST7789_SPI_PORT);
-	}
-	return status;
+    HAL_StatusTypeDef status;
+    if (size < LCD_DMA_MIN_BYTES || signal_end == NULL || wait_end == NULL) {
+        status = HAL_SPI_Transmit(&ST7789_SPI_PORT, data, size, LCD_SPI_TIMEOUT_MS);
+    } else {
+        /* 先清除旧信号，再启动 DMA，防止丢失快速完成的中断。 */
+        (void)wait_end(0);
+        status = HAL_SPI_Transmit_DMA(&ST7789_SPI_PORT, data, size);
+        if (status == HAL_OK) {
+            if (!wait_end(LCD_SPI_TIMEOUT_MS)) {
+                status = HAL_TIMEOUT;
+            } else if (HAL_SPI_GetError(&ST7789_SPI_PORT) != HAL_SPI_ERROR_NONE) {
+                status = HAL_ERROR;
+            }
+        }
+        /* 释放或复用源缓冲区前必须停止异常传输。 */
+        if (status == HAL_TIMEOUT || status == HAL_ERROR) {
+            if (HAL_SPI_Abort(&ST7789_SPI_PORT) != HAL_OK) {
+                Error_Handler();
+            }
+        }
+    }
+    if (status != HAL_OK) {
+        ++transfer_errors;
+    }
+    return status;
 }
 
 /**
