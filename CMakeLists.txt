@@ -52,7 +52,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     APP/Src/app_main.c
     APP/Src/app_key.c
     APP/Src/app_display.c
-    Tasks/Src/task_init.c
     Tasks/Src/key_task.c
     Tasks/Src/led_task.c
     Tasks/Src/buzzer_task.c

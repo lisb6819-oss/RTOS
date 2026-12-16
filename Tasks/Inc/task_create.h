@@ -1,9 +1,9 @@
-#ifndef TASK_INTERNAL_H
-#define TASK_INTERNAL_H
+#ifndef TASK_CREATE_H
+#define TASK_CREATE_H
 
 #include <stdbool.h>
 
-/* 仅供 Tasks_Init 在启动调度器前调用一次。 */
+/* 由 main 在启动调度器前各调用一次。 */
 bool BuzzerTask_Create(void);
 bool UARTTask_Create(void);
 bool KeyTask_Create(void);

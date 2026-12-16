@@ -7,7 +7,7 @@ typedef enum {
     KEY_UP_PRESSED
 } KeyEvent;
 
-/* 在 Tasks_Init 前注册，回调只在事件分发任务中执行。 */
+/* 在 KeyTask_Create 前注册，回调只在事件分发任务中执行。 */
 void KeyTask_Register(void (*handler)(KeyEvent));
 
 #endif

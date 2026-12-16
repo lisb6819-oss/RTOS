@@ -29,3 +29,11 @@ void BSP_LED_Toggle(uint8_t id)
         HAL_GPIO_TogglePin(leds[id].port, leds[id].pin);
     }
 }
+
+void BSP_LED_Write(uint8_t id, uint8_t state)
+{
+    if (id < BSP_LED_COUNT) {
+        HAL_GPIO_WritePin(leds[id].port, leds[id].pin,
+                          state ? GPIO_PIN_RESET : GPIO_PIN_SET);
+    }
+}

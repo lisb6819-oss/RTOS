@@ -7,5 +7,5 @@ void App_Init(void)
 {
     App_Key_Init();
     App_Display_Init();
-    LEDTask_SetBlink(1000U, 200U);
+    LEDTask_SetBlink(500, 200U);
 }

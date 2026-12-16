@@ -1,5 +1,5 @@
 #include "uart_task.h"
-#include "task_internal.h"
+#include "task_create.h"
 #include "bsp_uart.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -15,11 +15,12 @@ static QueueHandle_t messages;
 static volatile uint32_t tx_errors;
 static volatile uint32_t tx_completed;
 
-UART_Result UART_RTOS_Send(const void *data, size_t length)
+UART_Result UART_RTOS_Send(const char *message)
 {
-    if (data == NULL || length == 0U) {
+    if (message == NULL || message[0] == '\0') {
         return UART_INVALID;
     }
+    const size_t length = strlen(message);
     if (length > UART_MAX_BYTES) {
         return UART_TOO_LONG;
     }
@@ -27,9 +28,9 @@ UART_Result UART_RTOS_Send(const void *data, size_t length)
         return UART_NOT_READY;
     }
 
-    Message message = {.length = (uint16_t)length};
-    memcpy(message.data, data, length);
-    return xQueueSend(messages, &message, 0) == pdPASS ? UART_QUEUED : UART_QUEUE_FULL;
+    Message item = {.length = (uint16_t)length};
+    memcpy(item.data, message, length);
+    return xQueueSend(messages, &item, 0) == pdPASS ? UART_QUEUED : UART_QUEUE_FULL;
 }
 
 static void Gatekeeper(void *argument)
