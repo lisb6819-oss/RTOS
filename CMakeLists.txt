@@ -73,6 +73,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     RTOS/Src/stream_buffer.c
     RTOS/Src/tasks.c
     RTOS/Src/timers.c
+    APP/Src/app_uart.c
 )
 
 # Add include paths
