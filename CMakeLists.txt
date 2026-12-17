@@ -49,20 +49,20 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
-    APP/Src/app_main.c
-    APP/Src/app_key.c
-    APP/Src/app_display.c
-    Tasks/Src/key_task.c
-    Tasks/Src/led_task.c
-    Tasks/Src/buzzer_task.c
-    Tasks/Src/uart_task.c
-    Tasks/Src/display_task.c
-    BSP/KEY/bsp_key.c
-    BSP/LED/bsp_led.c
-    BSP/BUZZER/bsp_buzzer.c
-    BSP/UART/bsp_uart.c
-    BSP/SPI_LCD/st7789.c
-    BSP/SPI_LCD/fonts.c
+    03_APP/Src/app_main.c
+    03_APP/Src/app_key.c
+    03_APP/Src/app_display.c
+    02_Tasks/Src/key_task.c
+    02_Tasks/Src/led_task.c
+    02_Tasks/Src/buzzer_task.c
+    02_Tasks/Src/uart_task.c
+    02_Tasks/Src/display_task.c
+    01_BSP/KEY/bsp_key.c
+    01_BSP/LED/bsp_led.c
+    01_BSP/BUZZER/bsp_buzzer.c
+    01_BSP/UART/bsp_uart.c
+    01_BSP/SPI_LCD/st7789.c
+    01_BSP/SPI_LCD/fonts.c
     Middlewares/MultiButton/multi_button.c
     RTOS/Src/croutine.c
     RTOS/Src/event_groups.c
@@ -73,19 +73,19 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     RTOS/Src/stream_buffer.c
     RTOS/Src/tasks.c
     RTOS/Src/timers.c
-    APP/Src/app_uart.c
+    03_APP/Src/app_uart.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
-    APP/Inc
-    Tasks/Inc
+    03_APP/Inc
+    02_Tasks/Inc
     Middlewares/MultiButton
-    BSP/LED
-    BSP/UART
-    BSP/BUZZER
-    BSP/KEY
-    BSP/SPI_LCD
+    01_BSP/LED
+    01_BSP/UART
+    01_BSP/BUZZER
+    01_BSP/KEY
+    01_BSP/SPI_LCD
     RTOS/Inc
 )
 
