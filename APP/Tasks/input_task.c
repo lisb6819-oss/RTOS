@@ -1,5 +1,7 @@
-#include "key_task.h"
-#include "task_create.h"
+#include "input_task.h"
+#include "led_service.h"
+#include "buzzer_service.h"
+#include "uart_service.h"
 #include "bsp_key.h"
 #include "multi_button.h"
 #include "FreeRTOS.h"
@@ -9,16 +11,18 @@
 _Static_assert((configTICK_RATE_HZ * TICKS_INTERVAL) % 1000U == 0U,
                "Button scan requires whole ticks");
 
+typedef enum {
+    KEY0_SINGLE, KEY0_DOUBLE, KEY0_LONG,
+    KEY1_SINGLE, KEY1_DOUBLE, KEY1_LONG,
+    KEY_UP_PRESSED
+} KeyEvent;
+
+static void HandleKey(KeyEvent event);
+
 static Button buttons[2];
 static QueueHandle_t events;
-static void (*dispatch)(KeyEvent);
 static volatile uint32_t scan_drops;
 static volatile uint32_t exti_drops;
-
-void KeyTask_Register(void (*handler)(KeyEvent))
-{
-    dispatch = handler;
-}
 
 /* MultiButton 在扫描任务内同步回调，队列满时不能等待。 */
 static void OnButton(Button *button, void *context)
@@ -77,15 +81,15 @@ static void Dispatch(void *argument)
     KeyEvent event;
     for (;;) {
         if (xQueueReceive(events, &event, portMAX_DELAY) == pdPASS) {
-            dispatch(event);
+            HandleKey(event);
         }
     }
 }
 
-bool KeyTask_Create(void)
+bool InputTask_Create(void)
 {
     events = xQueueCreate(8, sizeof(KeyEvent));
-    if (events == NULL || dispatch == NULL) {
+    if (events == NULL) {
         return false;
     }
     for (uint8_t i = 0; i < 2U; ++i) {
@@ -100,4 +104,64 @@ bool KeyTask_Create(void)
     }
     return xTaskCreate(Dispatch, "KeyEvent", 256, NULL, 1, NULL) == pdPASS &&
            xTaskCreate(Scan, "Button", 192, NULL, 3, NULL) == pdPASS;
+}
+
+/* 保留原调试观察值，KEY0 为 1~3，KEY1 为 4~6。 */
+static volatile uint32_t key0_event;
+static volatile uint32_t key1_event;
+static volatile uint32_t rejected_messages;
+
+static void HandleKey(KeyEvent event)
+{
+    const char *message;
+    switch (event) {
+    case KEY0_SINGLE: {
+        key0_event = 1U;
+        message = "KEY0 single\r\n";
+
+        LEDService_Toggle(0);
+
+        break;
+    }
+    case KEY0_DOUBLE:
+        key0_event = 2U;
+        message = "KEY0 double\r\n";
+        break;
+    case KEY0_LONG:
+        key0_event = 3U;
+        message = "KEY0 long\r\n";
+
+        LEDService_Set(0, true);
+
+        break;
+    case KEY1_SINGLE: {
+        key1_event = 4U;
+        message = "KEY1 single\r\n";
+
+        LEDService_Toggle(1);
+        
+        break;
+    }
+    case KEY1_DOUBLE:
+        key1_event = 5U;
+        message = "KEY1 double\r\n";
+        break;
+    case KEY1_LONG:
+        key1_event = 6U;
+        message = "KEY1 long\r\n";
+
+        LEDService_Set(1, true);
+
+        break;
+    case KEY_UP_PRESSED:
+        message = "KEY_UP pressed\r\n";
+        break;
+    default:
+        return;
+    }
+
+    BuzzerService_Request();
+    if (UARTService_Send(message) != UART_QUEUED) {
+        ++rejected_messages;
+    }
 }

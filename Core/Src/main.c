@@ -28,7 +28,6 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "app_main.h"
-#include "task_create.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -96,15 +95,10 @@ int main(void)
   MX_USART1_UART_Init();
   MX_SPI2_Init();
   /* USER CODE BEGIN 2 */
-  App_Init();
-  if (!UARTTask_Create() ||
-      !BuzzerTask_Create() ||
-      !LEDTask_Create() ||
-      !DisplayTask_Create() ||
-      !KeyTask_Create())
-  {
+  if (!App_Init()) {
     Error_Handler();
   }
+
   vTaskStartScheduler();
   Error_Handler();
   /* USER CODE END 2 */

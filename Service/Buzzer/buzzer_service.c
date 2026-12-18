@@ -1,5 +1,4 @@
-#include "buzzer_task.h"
-#include "task_create.h"
+#include "buzzer_service.h"
 #include "bsp_buzzer.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -7,7 +6,7 @@
 
 static SemaphoreHandle_t request;
 
-void Buzzer_Request(void)
+void BuzzerService_Request(void)
 {
     /* 二值信号量已满时保留原来的一个待处理请求。 */
     (void)xSemaphoreGive(request);
@@ -25,7 +24,7 @@ static void BuzzerTask(void *argument)
     }
 }
 
-bool BuzzerTask_Create(void)
+bool BuzzerService_Init(void)
 {
     request = xSemaphoreCreateBinary();
     return request != NULL &&

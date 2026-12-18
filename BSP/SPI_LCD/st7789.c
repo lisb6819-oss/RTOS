@@ -542,7 +542,7 @@ void show_string(uint16_t row, uint16_t col, const char *data)
 	uint16_t y = (row - 1U) * font.height;
 	while (x + font.width <= ST7789_WIDTH && *data && *data != '\n' && *data != '\r') {
 		unsigned char ch = (unsigned char)*data++;
-		ST7789_WriteChar(x, y, (ch >= ' ' && ch <= '~') ? (char)ch : '?', font, RED, WHITE);
+		ST7789_WriteChar(x, y, (ch >= ' ' && ch <= '~') ? (char)ch : '?', font, LIGHTBLUE, BLACK);
 		x += font.width;
 	}
 }
