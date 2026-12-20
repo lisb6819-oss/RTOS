@@ -2,31 +2,41 @@
 #include "bsp_buzzer.h"
 #include "FreeRTOS.h"
 #include "task.h"
-#include "semphr.h"
+#include "timers.h"
 
-static SemaphoreHandle_t request;
+static TimerHandle_t buzzer_timer;
 
-void BuzzerService_Request(void)
-{
-    /* 二值信号量已满时保留原来的一个待处理请求。 */
-    (void)xSemaphoreGive(request);
-}
-
-static void BuzzerTask(void *argument)
-{
-    (void)argument;
-    for (;;) {
-        if (xSemaphoreTake(request, portMAX_DELAY) == pdTRUE) {
-            BSP_Buzzer_On();
-            vTaskDelay(pdMS_TO_TICKS(100U));
-            BSP_Buzzer_Off();
-        }
-    }
-}
+static void BuzzerTimerCallback(TimerHandle_t xTimer);
 
 bool BuzzerService_Init(void)
 {
-    request = xSemaphoreCreateBinary();
-    return request != NULL &&
-        xTaskCreate(BuzzerTask, "Buzzer", 128, NULL, 1, NULL) == pdPASS;
+    BSP_Buzzer_Off();
+
+    buzzer_timer = xTimerCreate("BuzzerTimer", pdMS_TO_TICKS(100U), pdFALSE, NULL, BuzzerTimerCallback);
+    return buzzer_timer != NULL;
+}
+
+void BuzzerService_Request(void)
+{
+    if (buzzer_timer == NULL)
+        return;
+
+    // 立即开启蜂鸣器
+    BSP_Buzzer_On();
+
+    // 启动或复位软件定时器
+    if (xTimerReset(buzzer_timer, 0) != pdPASS)
+    {
+        // 命令发送失败，避免蜂鸣器一直响
+        BSP_Buzzer_Off();
+    }
+}
+
+
+static void BuzzerTimerCallback(TimerHandle_t xTimer)
+{
+    (void)xTimer;
+
+    // 100ms到期后关闭蜂鸣器
+    BSP_Buzzer_Off();
 }
