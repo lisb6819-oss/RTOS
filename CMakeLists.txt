@@ -52,6 +52,9 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 
     # APP
     APP/app_main.c
+    APP/usmart_config.c
+    APP/usmart_port.c
+    APP/Tasks/usmart_task.c
     APP/Tasks/input_task.c
     APP/Tasks/uart_rx_task.c
     APP/Tasks/display_task.c
@@ -71,6 +74,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 
     # 第三方组件
     Middlewares/MultiButton/multi_button.c
+    Middlewares/USMART/usmart.c
+    Middlewares/USMART/usmart_str.c
 
     # FreeRTOS
     RTOS/Src/croutine.c
@@ -105,6 +110,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
 
     # 第三方组件
     Middlewares/MultiButton
+    Middlewares/USMART
 
     # FreeRTOS
     RTOS/Inc

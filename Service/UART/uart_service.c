@@ -15,22 +15,38 @@ static QueueHandle_t messages;
 static volatile uint32_t tx_errors;
 static volatile uint32_t tx_completed;
 
-UART_Result UARTService_Send(const char *message)
+
+UART_Result UARTService_SendWait(const char *message, TickType_t wait)
 {
     if (message == NULL || message[0] == '\0') {
         return UART_INVALID;
     }
+
     const size_t length = strlen(message);
+
     if (length > UART_MAX_BYTES) {
         return UART_TOO_LONG;
     }
+
     if (messages == NULL) {
         return UART_NOT_READY;
     }
 
-    Message item = {.length = (uint16_t)length};
+    Message item = {
+        .length = (uint16_t)length
+    };
+
     memcpy(item.data, message, length);
-    return xQueueSend(messages, &item, 0) == pdPASS ? UART_QUEUED : UART_QUEUE_FULL;
+
+    return xQueueSend(messages, &item, wait) == pdPASS
+           ? UART_QUEUED
+           : UART_QUEUE_FULL;
+}
+
+
+UART_Result UARTService_Send(const char *message)
+{
+    return UARTService_SendWait(message, 0);
 }
 
 static void Gatekeeper(void *argument)
